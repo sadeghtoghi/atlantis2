@@ -1,0 +1,6 @@
+{
+  "name": "آتلانتیس: آخرین مأموریت نجات (Meta Quest 2 VR)",
+  "description": "بازی واقعیت مجازی مبتنی بر WebXR برای Meta Quest 2 با فیزیک دقیق اشیاء، کنترلرهای حرکتی دوطرفه و هفت مرحله پیوسته نجات شهر زیرآبی آتلانتیس.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
