@@ -28,11 +28,12 @@ jobs:
 
       - name: Install Dependencies & Build Offline Web Bundle
         run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          if [ -f package-lock.json ]; then npm ci --legacy-peer-deps; else npm install --legacy-peer-deps; fi
           npm run build
 
       - name: Generate Android Project via Capacitor
         run: |
+          rm -f capacitor.config.ts
           if [ ! -d "android" ]; then
             npx cap add android
           fi
@@ -128,6 +129,7 @@ jobs:
       - name: Build Debug APK with Gradle
         working-directory: android
         run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
