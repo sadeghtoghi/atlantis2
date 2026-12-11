@@ -50,7 +50,7 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Configure Immersive Fullscreen, Quest 2 Support & Crash-Exit Bridge
+      - name: Configure Immersive Fullscreen, Quest 2 Support & Head-Tracking Bridge
         run: |
           node -e '
           const fs = require("fs");
@@ -59,13 +59,29 @@ jobs:
           if (!manifest.includes("android.hardware.vr.headtracking")) {
             manifest = manifest.replace(
               "<application",
-              "  <uses-feature android:name=\"android.hardware.vr.headtracking\" android:required=\"false\" />\n  <uses-feature android:name=\"android.hardware.touchscreen\" android:required=\"false\" />\n  <uses-feature android:glEsVersion=\"0x00030000\" android:required=\"true\" />\n  <application"
+              "  <uses-feature android:name=\"android.hardware.vr.headtracking\" android:required=\"false\" />\n  <uses-feature android:name=\"android.hardware.sensor.gyroscope\" android:required=\"false\" />\n  <uses-feature android:name=\"android.hardware.touchscreen\" android:required=\"false\" />\n  <uses-feature android:glEsVersion=\"0x00030000\" android:required=\"true\" />\n  <application"
             );
           }
-          if (!manifest.includes("sensorLandscape")) {
+          if (!manifest.includes("com.oculus.vr.focusaware")) {
+            manifest = manifest.replace(
+              "</application>",
+              "    <meta-data android:name=\"com.oculus.vr.focusaware\" android:value=\"true\" />\n    <meta-data android:name=\"com.oculus.supportedDevices\" android:value=\"quest|quest2|questpro|quest3\" />\n  </application>"
+            );
+          }
+          manifest = manifest.replace(
+            "android:theme=\"@style/AppTheme.NoActionBarLaunch\"",
+            "android:theme=\"@style/AppTheme.NoActionBar\""
+          );
+          if (!manifest.includes("resizeableActivity")) {
             manifest = manifest.replace(
               "<activity",
-              "<activity\n            android:screenOrientation=\"sensorLandscape\"\n            android:hardwareAccelerated=\"true\""
+              "<activity\n            android:screenOrientation=\"landscape\"\n            android:resizeableActivity=\"true\"\n            android:hardwareAccelerated=\"true\""
+            );
+          }
+          if (!manifest.includes("<layout")) {
+            manifest = manifest.replace(
+              "</activity>",
+              "    <layout android:defaultWidth=\"2560dp\" android:defaultHeight=\"1440dp\" android:minWidth=\"1280dp\" android:minHeight=\"720dp\" android:gravity=\"center\" />\n        </activity>"
             );
           }
           fs.writeFileSync(manifestPath, manifest);
@@ -74,8 +90,14 @@ jobs:
           const javaLines = [
             "package com.atlantis.rescue.vr;",
             "",
+            "import android.content.Context;",
+            "import android.hardware.Sensor;",
+            "import android.hardware.SensorEvent;",
+            "import android.hardware.SensorEventListener;",
+            "import android.hardware.SensorManager;",
             "import android.os.Build;",
             "import android.os.Bundle;",
+            "import android.view.Surface;",
             "import android.view.View;",
             "import android.view.WindowInsets;",
             "import android.view.WindowInsetsController;",
@@ -84,12 +106,30 @@ jobs:
             "import android.webkit.WebSettings;",
             "import com.getcapacitor.BridgeActivity;",
             "",
-            "public class MainActivity extends BridgeActivity {",
+            "public class MainActivity extends BridgeActivity implements SensorEventListener {",
+            "    private SensorManager sensorManager;",
+            "    private Sensor rotationSensor;",
+            "    private volatile String latestHeadQuat = \"\";",
+            "",
             "    @Override",
             "    protected void onCreate(Bundle savedInstanceState) {",
             "        super.onCreate(savedInstanceState);",
             "        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);",
+            "        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {",
+            "            WindowManager.LayoutParams lp = getWindow().getAttributes();",
+            "            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;",
+            "            getWindow().setAttributes(lp);",
+            "        }",
             "        enableImmersiveFullscreen();",
+            "",
+            "        sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);",
+            "        if (sensorManager != null) {",
+            "            rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);",
+            "            if (rotationSensor == null) {",
+            "                rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);",
+            "            }",
+            "        }",
+            "",
             "        if (this.bridge != null && this.bridge.getWebView() != null) {",
             "            WebSettings settings = this.bridge.getWebView().getSettings();",
             "            settings.setMediaPlaybackRequiresUserGesture(false);",
@@ -101,8 +141,56 @@ jobs:
             "                        System.exit(0);",
             "                    });",
             "                }",
+            "",
+            "                @JavascriptInterface",
+            "                public String getHeadQuat() {",
+            "                    return latestHeadQuat;",
+            "                }",
+            "",
+            "                @JavascriptInterface",
+            "                public int getDisplayRotation() {",
+            "                    int rot = Surface.ROTATION_0;",
+            "                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && getDisplay() != null) {",
+            "                        rot = getDisplay().getRotation();",
+            "                    } else {",
+            "                        rot = getWindowManager().getDefaultDisplay().getRotation();",
+            "                    }",
+            "                    if (rot == Surface.ROTATION_90) return 90;",
+            "                    if (rot == Surface.ROTATION_180) return 180;",
+            "                    if (rot == Surface.ROTATION_270) return 270;",
+            "                    return 0;",
+            "                }",
             "            }, \"AtlantisNative\");",
             "        }",
+            "    }",
+            "",
+            "    @Override",
+            "    public void onResume() {",
+            "        super.onResume();",
+            "        enableImmersiveFullscreen();",
+            "        if (sensorManager != null && rotationSensor != null) {",
+            "            sensorManager.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_GAME);",
+            "        }",
+            "    }",
+            "",
+            "    @Override",
+            "    public void onPause() {",
+            "        super.onPause();",
+            "        if (sensorManager != null) {",
+            "            sensorManager.unregisterListener(this);",
+            "        }",
+            "    }",
+            "",
+            "    @Override",
+            "    public void onSensorChanged(SensorEvent event) {",
+            "        if (event == null || event.values == null || event.values.length < 3) return;",
+            "        float[] q = new float[4];",
+            "        SensorManager.getQuaternionFromVector(q, event.values);",
+            "        latestHeadQuat = q[1] + \",\" + q[2] + \",\" + q[3] + \",\" + q[0];",
+            "    }",
+            "",
+            "    @Override",
+            "    public void onAccuracyChanged(Sensor sensor, int accuracy) {",
             "    }",
             "",
             "    @Override",
