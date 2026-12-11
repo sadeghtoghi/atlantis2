@@ -8,6 +8,7 @@ import {
   createTargetGuideBeacon,
   makeLabelTexture,
 } from './environmentProps';
+import { createCockpitFrame } from './oceanBackdrop';
 import { StageContext, StageController } from './stageTypes';
 
 type AttackDir = 'left' | 'top' | 'right';
@@ -26,15 +27,17 @@ export function createStage6(ctx: StageContext): StageController {
   soundEngine.setUnderwaterDepth(false);
 
   createSeatedConsole(stageGroup, physics, materials);
+  const cockpit = createCockpitFrame(materials);
+  stageGroup.add(cockpit.group);
   const beacon = createTargetGuideBeacon(stageGroup);
 
-  // Shimmering ocean surface below & dramatic layered canyon spires
+  // Shimmering 360° ocean surface below & dramatic layered canyon spires
   const oceanPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(90, 90),
+    new THREE.PlaneGeometry(160, 160),
     new THREE.MeshStandardMaterial({ color: 0x0c4a6e, roughness: 0.22, metalness: 0.55 })
   );
   oceanPlane.rotation.x = -Math.PI / 2;
-  oceanPlane.position.set(0, -8, -22);
+  oceanPlane.position.set(0, -8, 0);
   stageGroup.add(oceanPlane);
 
   const pillarGeo = new THREE.CylinderGeometry(1.1, 2.2, 20, 8);
@@ -257,6 +260,7 @@ export function createStage6(ctx: StageContext): StageController {
     },
     dispose: () => {
       patternTex.dispose();
+      cockpit.dispose();
     },
   };
 }

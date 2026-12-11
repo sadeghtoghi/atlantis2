@@ -36,6 +36,7 @@ interface ControlDockProps {
   onExitGame: () => void;
   onOpenBriefing: () => void;
   onIntensityChange: (mode: 'gentle' | 'standard' | 'intensive') => void;
+  isNativeApk?: boolean;
 }
 
 export const ControlDock: React.FC<ControlDockProps> = ({
@@ -57,6 +58,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
   onExitGame,
   onOpenBriefing,
   onIntensityChange,
+  isNativeApk = false,
 }) => {
   return (
     <div
@@ -118,26 +120,26 @@ export const ControlDock: React.FC<ControlDockProps> = ({
         {/* Row 2: VR Headset, Calibration, Voice Guide, Fullscreen & Safe Exit */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800">
           <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onToggleVR}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                telemetry.xrActive
-                  ? 'bg-emerald-500 text-slate-950'
-                  : telemetry.xrSupported
-                  ? 'bg-cyan-500 text-slate-950 hover:bg-cyan-400'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-              }`}
-            >
-              <Headset className="w-3.5 h-3.5" />
-              <span>
-                {telemetry.xrActive
-                  ? 'خروج از حالت VR'
-                  : telemetry.xrSupported
-                  ? 'اجرا در Meta Quest 2'
-                  : 'حالت شبیه‌ساز دسکتاپ'}
-              </span>
-            </button>
+            {(telemetry.xrSupported || isNativeApk) && (
+              <button
+                type="button"
+                onClick={telemetry.xrSupported ? onToggleVR : onCalibrate}
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  telemetry.xrActive
+                    ? 'bg-emerald-500 text-slate-950'
+                    : 'bg-cyan-500 text-slate-950 hover:bg-cyan-400'
+                }`}
+              >
+                <Headset className="w-3.5 h-3.5" />
+                <span>
+                  {telemetry.xrActive
+                    ? 'خروج از حالت VR'
+                    : telemetry.xrSupported
+                    ? 'اجرا در Meta Quest 2'
+                    : 'نمای ۳۶۰° هدست (کالیبره)'}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"

@@ -7,18 +7,22 @@ interface MissionOverlayProps {
   telemetry: GameTelemetry;
   onStartStage: (stage: StageId) => void;
   onEnterVR: () => void;
+  onCalibrate: () => void;
   onCloseMenu: () => void;
   onResetProgress: () => void;
   onExitGame: () => void;
+  isNativeApk?: boolean;
 }
 
 export const MissionOverlay: React.FC<MissionOverlayProps> = ({
   telemetry,
   onStartStage,
   onEnterVR,
+  onCalibrate,
   onCloseMenu,
   onResetProgress,
   onExitGame,
+  isNativeApk = false,
 }) => {
   const [showTable, setShowTable] = useState(telemetry.status === 'briefing');
   const currentSpec = STAGE_SPECS[telemetry.stage - 1];
@@ -151,11 +155,15 @@ export const MissionOverlay: React.FC<MissionOverlayProps> = ({
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
           <div className="space-y-1">
-            <div className="text-xs font-medium text-cyan-400">اجرای آفلاین و تمام‌صفحه · Meta Quest 2 WebXR</div>
+            <div className="text-xs font-medium text-cyan-400">
+              {isNativeApk && !telemetry.xrSupported
+                ? 'اجرای آفلاین و تمام‌صفحه ۳۶۰° · ردیابی حرکت سر فعال'
+                : 'اجرای آفلاین و تمام‌صفحه · Meta Quest 2 WebXR'}
+            </div>
             <h1 className="text-2xl font-extrabold text-slate-100">آتلانتیس: آخرین مأموریت نجات</h1>
           </div>
           <div className="flex items-center gap-2">
-            <PWAInstallButton />
+            {!isNativeApk && <PWAInstallButton />}
             <button
               type="button"
               onClick={() => onStartStage(telemetry.stage)}
@@ -177,16 +185,16 @@ export const MissionOverlay: React.FC<MissionOverlayProps> = ({
 
           <div className="grid sm:grid-cols-3 gap-2.5 pt-2 text-xs text-slate-200">
             <div className="bg-[#071525] rounded-lg p-2.5 border border-slate-800">
-              <div className="font-bold text-amber-400 mb-1">۱. راهنمای صوتی و فلش طلایی</div>
-              <div className="text-slate-400">در هر لحظه صدای راهنما و یک حلقه طلایی آرام شما را به سمت شیء بعدی هدایت می‌کند.</div>
+              <div className="font-bold text-amber-400 mb-1">۱. راهنمای صوتی و حلقه طلایی</div>
+              <div className="text-slate-400">در هر لحظه صدای فارسی و یک حلقه نورانی شما را به سمت هدف بعدی هدایت می‌کند.</div>
             </div>
             <div className="bg-[#071525] rounded-lg p-2.5 border border-slate-800">
-              <div className="font-bold text-cyan-400 mb-1">۲. کنترل دست و تعادل نشسته</div>
-              <div className="text-slate-400">در Quest 2 با کنترلر لمس/بگیرید؛ در دسکتاپ با ماوس دست را حرکت دهید و با WASD/QE خم شوید.</div>
+              <div className="font-bold text-cyan-400 mb-1">۲. چرخش سر ۳۶۰° و کنترل دست</div>
+              <div className="text-slate-400">با چرخاندن سر در محیط زیرآب بگردید و با کنترلر یا اشاره دست اشیاء را لمس و جابه‌جا کنید.</div>
             </div>
             <div className="bg-[#071525] rounded-lg p-2.5 border border-slate-800">
               <div className="font-bold text-emerald-400 mb-1">۳. تمام‌صفحه و محافظ توقف</div>
-              <div className="text-slate-400">با ورود به مرحله، بازی تمام‌صفحه می‌شود و در صورت هرگونه گیرکردن سیستم، ایمن بسته خواهد شد.</div>
+              <div className="text-slate-400">بازی در تمام‌صفحه اجرا می‌شود و در صورت توقف یا هنگ طولانی به‌صورت ایمن خارج خواهد شد.</div>
             </div>
           </div>
         </div>
@@ -213,14 +221,16 @@ export const MissionOverlay: React.FC<MissionOverlayProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={onEnterVR}
-              className="flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-100 bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 rounded-lg transition-colors cursor-pointer"
-            >
-              <Headset className="w-4 h-4 text-cyan-400" />
-              <span>{telemetry.xrSupported ? 'ورود به Meta Quest 2' : 'حالت VR'}</span>
-            </button>
+            {(telemetry.xrSupported || isNativeApk) && (
+              <button
+                type="button"
+                onClick={telemetry.xrSupported ? onEnterVR : onCalibrate}
+                className="flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-100 bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 rounded-lg transition-colors cursor-pointer"
+              >
+                <Headset className="w-4 h-4 text-cyan-400" />
+                <span>{telemetry.xrSupported ? 'ورود به Meta Quest 2' : 'کالیبره دید ۳۶۰°'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onStartStage(telemetry.stage)}

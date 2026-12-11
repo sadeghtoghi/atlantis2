@@ -27,6 +27,14 @@ const _tmpQuat = new THREE.Quaternion();
 const _tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _rayOrigin = new THREE.Vector3();
 const _rayDir = new THREE.Vector3();
+const _qMinus90X = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2);
+const _qSensor = new THREE.Quaternion();
+const _qScreen = new THREE.Quaternion();
+const _qCam = new THREE.Quaternion();
+const _qYawZero = new THREE.Quaternion();
+const _qFinal = new THREE.Quaternion();
+const _yAxis = new THREE.Vector3(0, 1, 0);
+const _zAxis = new THREE.Vector3(0, 0, 1);
 
 export class VRRig {
   public rigGroup: THREE.Group;
@@ -37,12 +45,12 @@ export class VRRig {
   private neutralHeadPos = new THREE.Vector3(0, 1.25, 0);
   private neutralHeadYaw = 0;
 
-  // Desktop simulation state
+  // Desktop & 360 Head-Tracked Sensor state
   private desktopActive = true;
   private desktopPointer = new THREE.Vector2(0, 0);
   private desktopKeys: Record<string, boolean> = {};
   private desktopCameraYaw = 0;
-  private desktopCameraPitch = -0.08;
+  private desktopCameraPitch = -0.05;
   private desktopLeftTarget = new THREE.Vector3(-0.34, 1.08, -0.48);
   private desktopRightTarget = new THREE.Vector3(0.34, 1.08, -0.48);
   private desktopSelectedHand: 'left' | 'right' = 'right';
@@ -54,6 +62,16 @@ export class VRRig {
   private isDraggingLook = false;
   private lastPointerX = 0;
   private lastPointerY = 0;
+
+  // Hardware IMU Head-Tracking (Android SensorManager bridge + DeviceOrientation fallback)
+  private hasNativeSensor = false;
+  private hasDeviceOrientation = false;
+  private sensorYawOffset: number | null = null;
+  private currentSensorRawYaw = 0;
+  private deviceOrientAlpha = 0;
+  private deviceOrientBeta = 90;
+  private deviceOrientGamma = 0;
+  private targetReachDist = 0.58;
 
   private camera: THREE.PerspectiveCamera;
   private renderer: THREE.WebGLRenderer;

@@ -38,9 +38,9 @@ export class VRDiegeticHud {
 
     const mesh = new THREE.Mesh(geo, mat);
     this.group.add(mesh);
-    // Positioned above the main console at comfortable seated VR gaze angle
-    this.group.position.set(0, 1.72, -1.35);
-    this.group.rotation.x = 0.22;
+    // Positioned in the upper cockpit dome at comfortable seated VR / 360° gaze angle
+    this.group.position.set(0, 1.62, -1.26);
+    this.group.rotation.x = 0.2;
   }
 
   public update(telemetry: GameTelemetry, elapsed: number) {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Headset, Maximize2, Mic, MicOff, Minimize2, Power, RotateCcw } from 'lucide-react';
+import { Crosshair, Headset, Maximize2, Mic, MicOff, Minimize2, Power, RotateCcw } from 'lucide-react';
 import { ControlDock } from './components/ControlDock';
 import { MissionOverlay } from './components/MissionOverlay';
 import { AtlantisEngine, loadSavedProgress, saveProgress } from './game/AtlantisEngine';
@@ -145,6 +145,12 @@ export default function App() {
   };
 
   const spec = STAGE_SPECS[telemetry.stage - 1];
+  const isNativeApk = typeof window !== 'undefined' && Boolean(window.AtlantisNative);
+
+  const handleCalibrate = () => {
+    engineRef.current?.vrRig.calibrateSeated();
+    voiceGuide.speakClip('calibrated', 'high');
+  };
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#040b14] text-slate-100 select-none">
@@ -178,92 +184,89 @@ export default function App() {
         </div>
       )}
 
-      {/* Calm, Minimal Top Bar — Zero Visual Clutter */}
-      <header className="fixed top-0 inset-x-0 z-10 pointer-events-none px-4 py-2.5 flex items-center justify-between gap-4">
-        <div className="pointer-events-auto bg-[#061322]/90 border border-slate-700/70 rounded-xl px-3.5 py-1.5 flex items-center gap-3">
-          <span className="text-sm font-bold text-slate-100 whitespace-nowrap">آتلانتیس</span>
-          <span className="text-slate-600 hidden sm:inline">|</span>
-          <span className="text-xs text-cyan-300 font-medium hidden sm:inline whitespace-nowrap">{spec.title}</span>
-        </div>
+      {/* Minimal Immersive Corner HUD during gameplay — full telemetry lives inside 3D cockpit hologram */}
+      <header className="fixed top-0 inset-x-0 z-10 pointer-events-none px-3.5 py-2.5 flex items-center justify-between gap-3">
+        {telemetry.status !== 'playing' ? (
+          <div className="pointer-events-auto bg-[#061322]/90 border border-slate-700/70 rounded-xl px-3.5 py-1.5 flex items-center gap-3">
+            <span className="text-sm font-bold text-slate-100 whitespace-nowrap">آتلانتیس</span>
+            <span className="text-slate-600 hidden sm:inline">|</span>
+            <span className="text-xs text-cyan-300 font-medium hidden sm:inline whitespace-nowrap">{spec.title}</span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={handleCalibrate}
+            title="تنظیم مرکز دید ۳۶۰° (C)"
+            className="pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-cyan-300 bg-[#061322]/75 hover:bg-slate-800 border border-cyan-500/35 rounded-xl transition-colors cursor-pointer"
+          >
+            <Crosshair className="w-3.5 h-3.5" />
+            <span>کالیبره دید</span>
+          </button>
+        )}
 
-        {/* Clean Essential Telemetry Readout */}
-        <div className="pointer-events-auto bg-[#061322]/90 border border-slate-700/70 rounded-xl px-4 py-1.5 flex items-center gap-4 text-xs">
-          <div className="flex items-center gap-1.5">
-            <span className="text-slate-400">زمان</span>
-            <span className="font-telemetry font-bold text-amber-300 text-sm">
-              {Math.max(0, Math.ceil(telemetry.timeLeft))}s
-            </span>
+        {telemetry.status !== 'playing' && (
+          <div className="pointer-events-auto bg-[#061322]/90 border border-slate-700/70 rounded-xl px-4 py-1.5 flex items-center gap-4 text-xs">
+            <div className="flex items-center gap-1.5">
+              <span className="text-slate-400">زمان</span>
+              <span className="font-telemetry font-bold text-amber-300 text-sm">
+                {Math.max(0, Math.ceil(telemetry.timeLeft))}s
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-slate-400">بدنه</span>
+              <span className="font-telemetry font-bold text-emerald-400 text-sm">
+                {Math.round(telemetry.hullIntegrity)}%
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-slate-400">امتیاز</span>
+              <span className="font-telemetry font-bold text-slate-100 text-sm">{telemetry.score}</span>
+            </div>
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="text-slate-400">بدنه</span>
-            <span className="font-telemetry font-bold text-emerald-400 text-sm">
-              {Math.round(telemetry.hullIntegrity)}%
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="text-slate-400">امتیاز</span>
-            <span className="font-telemetry font-bold text-slate-100 text-sm">{telemetry.score}</span>
-          </div>
-        </div>
+        )}
 
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto flex items-center gap-1.5">
           <button
             type="button"
             onClick={handleToggleVoice}
             title={voiceEnabled ? 'خاموش کردن راهنمای صوتی' : 'روشن کردن راهنمای صوتی'}
-            className="p-2 text-slate-200 bg-[#061322]/90 hover:bg-slate-800 border border-slate-700/70 rounded-xl transition-colors cursor-pointer"
+            className="p-2 text-slate-200 bg-[#061322]/80 hover:bg-slate-800 border border-slate-700/70 rounded-xl transition-colors cursor-pointer"
           >
             {voiceEnabled ? <Mic className="w-4 h-4 text-emerald-400" /> : <MicOff className="w-4 h-4 text-slate-400" />}
           </button>
 
-          <button
-            type="button"
-            onClick={handleToggleFullscreen}
-            title={isFullscreen ? 'خروج از تمام‌صفحه' : 'تمام‌صفحه'}
-            className="p-2 text-slate-200 bg-[#061322]/90 hover:bg-slate-800 border border-slate-700/70 rounded-xl transition-colors cursor-pointer"
-          >
-            {isFullscreen ? <Minimize2 className="w-4 h-4 text-cyan-400" /> : <Maximize2 className="w-4 h-4 text-cyan-400" />}
-          </button>
+          {!isNativeApk && (
+            <button
+              type="button"
+              onClick={handleToggleFullscreen}
+              title={isFullscreen ? 'خروج از تمام‌صفحه' : 'تمام‌صفحه'}
+              className="p-2 text-slate-200 bg-[#061322]/80 hover:bg-slate-800 border border-slate-700/70 rounded-xl transition-colors cursor-pointer"
+            >
+              {isFullscreen ? <Minimize2 className="w-4 h-4 text-cyan-400" /> : <Maximize2 className="w-4 h-4 text-cyan-400" />}
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={handleToggleVR}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-950 bg-cyan-400 hover:bg-cyan-300 rounded-xl transition-colors whitespace-nowrap cursor-pointer shadow-lg"
-          >
-            <Headset className="w-4 h-4" />
-            <span>{telemetry.xrActive ? 'خروج VR' : 'Quest 2'}</span>
-          </button>
+          {telemetry.xrSupported && (
+            <button
+              type="button"
+              onClick={handleToggleVR}
+              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-950 bg-cyan-400 hover:bg-cyan-300 rounded-xl transition-colors whitespace-nowrap cursor-pointer shadow-lg"
+            >
+              <Headset className="w-4 h-4" />
+              <span>{telemetry.xrActive ? 'خروج VR' : 'Quest 2'}</span>
+            </button>
+          )}
 
           <button
             type="button"
             onClick={handleExitGame}
             title="خروج ایمن"
-            className="p-2 text-rose-300 bg-[#061322]/90 hover:bg-rose-950 border border-rose-500/40 rounded-xl transition-colors cursor-pointer"
+            className="p-2 text-rose-300 bg-[#061322]/80 hover:bg-rose-950 border border-rose-500/40 rounded-xl transition-colors cursor-pointer"
           >
             <Power className="w-4 h-4" />
           </button>
         </div>
       </header>
-
-      {/* Clean, Single-Line Top Objective Strip (never crowds center 3D scene) */}
-      {telemetry.status === 'playing' && (
-        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-10 pointer-events-none max-w-lg w-[90vw] text-center">
-          <div className="bg-[#061322]/88 border border-cyan-500/35 rounded-xl px-4 py-2 space-y-1 shadow-lg">
-            <div className="text-sm font-bold text-slate-100">{telemetry.objectiveText}</div>
-            <div className="flex items-center gap-3">
-              <div className="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-cyan-400 transition-all duration-150"
-                  style={{ width: `${Math.round(Math.min(1, Math.max(0, telemetry.progress)) * 100)}%` }}
-                />
-              </div>
-              <span className="text-[11px] font-telemetry text-emerald-400 whitespace-nowrap">
-                {Math.round(telemetry.progress * 100)}%
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Collapsible Bottom Control Dock */}
       <ControlDock
@@ -273,10 +276,7 @@ export default function App() {
         desktopHand={desktopHand}
         onSelectDesktopHand={handleSelectDesktopHand}
         onSelectStage={handleSelectStage}
-        onCalibrate={() => {
-          engineRef.current?.vrRig.calibrateSeated();
-          voiceGuide.speakClip('calibrated', 'high');
-        }}
+        onCalibrate={handleCalibrate}
         onToggleShield={() => {
           engineRef.current?.vrRig.triggerDesktopAction('shield');
           voiceGuide.speakClip('shield_on', 'normal');
@@ -291,6 +291,7 @@ export default function App() {
         onExitGame={handleExitGame}
         onOpenBriefing={() => engineRef.current?.loadPreviewStage(telemetry.stage, 'briefing')}
         onIntensityChange={(mode) => engineRef.current?.setEnduranceIntensity(mode)}
+        isNativeApk={isNativeApk}
       />
 
       {/* Briefing / Stage Clear / Checkpoint Failure / Victory Modal */}
@@ -298,9 +299,11 @@ export default function App() {
         telemetry={telemetry}
         onStartStage={handleSelectStage}
         onEnterVR={handleToggleVR}
+        onCalibrate={handleCalibrate}
         onCloseMenu={() => engineRef.current?.loadPreviewStage(telemetry.stage, 'briefing')}
         onResetProgress={handleResetProgress}
         onExitGame={handleExitGame}
+        isNativeApk={isNativeApk}
       />
     </div>
   );

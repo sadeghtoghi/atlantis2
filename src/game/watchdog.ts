@@ -4,6 +4,8 @@
 
 export interface AtlantisNativeBridge {
   exitApp?: () => void;
+  getHeadQuat?: () => string;
+  getDisplayRotation?: () => number;
 }
 
 declare global {

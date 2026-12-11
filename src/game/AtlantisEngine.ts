@@ -134,9 +134,9 @@ export class AtlantisEngine {
     this.scene.fog = new THREE.FogExp2(0x041526, 0.055);
 
     this.camera = new THREE.PerspectiveCamera(
-      70,
+      86,
       (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
-      0.08,
+      0.05,
       120
     );
 
