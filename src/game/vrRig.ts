@@ -72,6 +72,7 @@ export class VRRig {
   private deviceOrientBeta = 90;
   private deviceOrientGamma = 0;
   private targetReachDist = 0.58;
+  private prevAnyTrigger = false;
 
   private camera: THREE.PerspectiveCamera;
   private renderer: THREE.WebGLRenderer;
@@ -257,11 +258,23 @@ export class VRRig {
       this.neutralHeadPos.set(0, 1.25, 0);
       this.neutralHeadYaw = 0;
       this.desktopCameraYaw = 0;
-      this.desktopCameraPitch = -0.08;
+      this.desktopCameraPitch = -0.06;
+      if (this.hasNativeSensor || this.hasDeviceOrientation) {
+        this.sensorYawOffset = this.currentSensorRawYaw;
+      } else {
+        this.sensorYawOffset = null;
+      }
     }
     this.kinematics.calibrated = true;
     this.triggerHaptic('left', 0.4, 80);
     this.triggerHaptic('right', 0.4, 80);
+  }
+
+  public consumeAnyTriggerEdge(): boolean {
+    const anyDown = this.leftHand.triggerPressed || this.rightHand.triggerPressed;
+    const rising = anyDown && !this.prevAnyTrigger;
+    this.prevAnyTrigger = anyDown;
+    return rising;
   }
 
   public triggerHaptic(hand: 'left' | 'right', intensity = 0.5, durationMs = 60) {
@@ -423,12 +436,21 @@ export class VRRig {
       }
     };
 
+    const onDeviceOrientation = (e: DeviceOrientationEvent) => {
+      if (e.alpha == null || e.beta == null || e.gamma == null) return;
+      this.hasDeviceOrientation = true;
+      this.deviceOrientAlpha = e.alpha;
+      this.deviceOrientBeta = e.beta;
+      this.deviceOrientGamma = e.gamma;
+    };
+
     canvas.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointerup', onPointerUp);
     canvas.addEventListener('pointermove', onPointerMove);
     canvas.addEventListener('contextmenu', onContextMenu);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('deviceorientation', onDeviceOrientation);
   }
 
   public update(dt: number, elapsed: number) {
@@ -464,7 +486,7 @@ export class VRRig {
         }
       }
     } else {
-      // Desktop keyboard trunk lean & twist simulation
+      // Desktop keyboard / 360 IMU head-tracked fallback
       const targetLeanX = (this.desktopKeys['KeyD'] ? 0.24 : 0) - (this.desktopKeys['KeyA'] ? 0.24 : 0);
       const targetLeanZ = (this.desktopKeys['KeyS'] ? 0.2 : 0) - (this.desktopKeys['KeyW'] ? 0.24 : 0);
       const targetYaw = (this.desktopKeys['KeyQ'] ? 0.55 : 0) - (this.desktopKeys['KeyE'] ? 0.55 : 0);
@@ -473,21 +495,83 @@ export class VRRig {
       this.kinematics.trunkLeanZ = THREE.MathUtils.damp(this.kinematics.trunkLeanZ, targetLeanZ, 8, dt);
       this.kinematics.trunkYaw = THREE.MathUtils.damp(this.kinematics.trunkYaw, targetYaw, 8, dt);
 
-      const camYaw = this.desktopCameraYaw + this.kinematics.trunkYaw * 0.65;
+      const rawNativeQuat = window.AtlantisNative?.getHeadQuat?.() ?? '';
+      let usedImu = false;
+      if (rawNativeQuat) {
+        const parts = rawNativeQuat.split(',');
+        if (parts.length === 4) {
+          const x = parseFloat(parts[0]);
+          const y = parseFloat(parts[1]);
+          const z = parseFloat(parts[2]);
+          const w = parseFloat(parts[3]);
+          if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) && Number.isFinite(w)) {
+            this.hasNativeSensor = true;
+            _qSensor.set(x, y, z, w).normalize();
+            const dispRot = window.AtlantisNative?.getDisplayRotation?.() ?? 90;
+            _qScreen.setFromAxisAngle(_zAxis, -THREE.MathUtils.degToRad(dispRot));
+            _qCam.copy(_qMinus90X).multiply(_qSensor).multiply(_qScreen);
+            usedImu = true;
+          }
+        }
+      } else if (this.hasDeviceOrientation) {
+        _tmpEuler.set(
+          THREE.MathUtils.degToRad(this.deviceOrientBeta),
+          THREE.MathUtils.degToRad(this.deviceOrientAlpha),
+          -THREE.MathUtils.degToRad(this.deviceOrientGamma),
+          'YXZ'
+        );
+        _qSensor.setFromEuler(_tmpEuler);
+        const angle = (window.screen?.orientation?.angle ?? 0);
+        _qScreen.setFromAxisAngle(_zAxis, -THREE.MathUtils.degToRad(angle));
+        _qCam.copy(_qMinus90X).multiply(_qSensor).multiply(_qScreen);
+        usedImu = true;
+      }
+
       this.camera.position.set(
         this.kinematics.trunkLeanX,
         1.25 - Math.abs(this.kinematics.trunkLeanX) * 0.08 - Math.max(0, -this.kinematics.trunkLeanZ) * 0.12,
         this.kinematics.trunkLeanZ
       );
-      this.camera.rotation.order = 'YXZ';
-      this.camera.rotation.y = camYaw;
-      this.camera.rotation.x = this.desktopCameraPitch;
+
+      if (usedImu) {
+        _tmpEuler.setFromQuaternion(_qCam, 'YXZ');
+        this.currentSensorRawYaw = _tmpEuler.y;
+        if (this.sensorYawOffset === null) {
+          this.sensorYawOffset = this.currentSensorRawYaw;
+        }
+        const yawAdjust = this.desktopCameraYaw + this.kinematics.trunkYaw * 0.65 - this.sensorYawOffset;
+        _qYawZero.setFromAxisAngle(_yAxis, yawAdjust);
+        _qFinal.copy(_qYawZero).multiply(_qCam);
+        this.camera.quaternion.copy(_qFinal);
+
+        // Gently project head yaw to seated trunk yaw for non-XR headset feedback
+        let relYaw = _tmpEuler.y - this.sensorYawOffset;
+        while (relYaw > Math.PI) relYaw -= Math.PI * 2;
+        while (relYaw < -Math.PI) relYaw += Math.PI * 2;
+        this.kinematics.trunkYaw = THREE.MathUtils.clamp(relYaw * 0.55, -0.7, 0.7);
+      } else {
+        const camYaw = this.desktopCameraYaw + this.kinematics.trunkYaw * 0.65;
+        this.camera.rotation.order = 'YXZ';
+        this.camera.rotation.y = camYaw;
+        this.camera.rotation.x = this.desktopCameraPitch;
+      }
+
+      // Keep raycast virtual hand aligned with current head-tracked look direction
+      this.desktopRaycaster.setFromCamera(this.desktopPointer, this.camera);
+      const reachTarget = _tmpVec
+        .copy(this.desktopRaycaster.ray.origin)
+        .addScaledVector(this.desktopRaycaster.ray.direction, this.targetReachDist);
+      if (this.desktopSelectedHand === 'left') {
+        this.desktopLeftTarget.lerp(reachTarget, 0.35);
+      } else {
+        this.desktopRightTarget.lerp(reachTarget, 0.35);
+      }
 
       // Smoothly move virtual left/right motion controllers
       this.leftHand.root.position.lerp(this.desktopLeftTarget, 1 - Math.exp(-16 * dt));
       this.rightHand.root.position.lerp(this.desktopRightTarget, 1 - Math.exp(-16 * dt));
-      this.leftHand.root.rotation.set(this.desktopCameraPitch * 0.6, camYaw, 0);
-      this.rightHand.root.rotation.set(this.desktopCameraPitch * 0.6, camYaw, 0);
+      this.leftHand.root.quaternion.copy(this.camera.quaternion);
+      this.rightHand.root.quaternion.copy(this.camera.quaternion);
 
       this.leftHand.gripPressed = this.desktopGrabLeft;
       this.rightHand.gripPressed = this.desktopGrabRight;

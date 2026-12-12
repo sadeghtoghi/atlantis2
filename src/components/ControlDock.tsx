@@ -37,6 +37,8 @@ interface ControlDockProps {
   onOpenBriefing: () => void;
   onIntensityChange: (mode: 'gentle' | 'standard' | 'intensive') => void;
   isNativeApk?: boolean;
+  hasQuestLauncher?: boolean;
+  onLaunchQuestVR?: () => void;
 }
 
 export const ControlDock: React.FC<ControlDockProps> = ({
@@ -59,6 +61,8 @@ export const ControlDock: React.FC<ControlDockProps> = ({
   onOpenBriefing,
   onIntensityChange,
   isNativeApk = false,
+  hasQuestLauncher = false,
+  onLaunchQuestVR,
 }) => {
   return (
     <div
@@ -123,7 +127,13 @@ export const ControlDock: React.FC<ControlDockProps> = ({
             {(telemetry.xrSupported || isNativeApk) && (
               <button
                 type="button"
-                onClick={telemetry.xrSupported ? onToggleVR : onCalibrate}
+                onClick={
+                  telemetry.xrSupported
+                    ? onToggleVR
+                    : hasQuestLauncher && onLaunchQuestVR
+                    ? onLaunchQuestVR
+                    : onCalibrate
+                }
                 className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   telemetry.xrActive
                     ? 'bg-emerald-500 text-slate-950'
@@ -135,7 +145,9 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                   {telemetry.xrActive
                     ? 'خروج از حالت VR'
                     : telemetry.xrSupported
-                    ? 'اجرا در Meta Quest 2'
+                    ? 'ورود به VR واقعی (Quest)'
+                    : hasQuestLauncher
+                    ? 'اجرا در VR کامل هدست'
                     : 'نمای ۳۶۰° هدست (کالیبره)'}
                 </span>
               </button>

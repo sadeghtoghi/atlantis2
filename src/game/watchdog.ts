@@ -6,6 +6,8 @@ export interface AtlantisNativeBridge {
   exitApp?: () => void;
   getHeadQuat?: () => string;
   getDisplayRotation?: () => number;
+  isQuestBrowserAvailable?: () => boolean;
+  launchQuestVR?: () => boolean;
 }
 
 declare global {

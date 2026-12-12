@@ -97,7 +97,11 @@ export default function App() {
   }, []);
 
   const handleSelectStage = (stage: StageId) => {
-    enterFullscreenSafe();
+    if (telemetry.xrSupported && !telemetry.xrActive) {
+      void engineRef.current?.toggleVR();
+    } else {
+      enterFullscreenSafe();
+    }
     setDockCollapsed(true);
     engineRef.current?.startStage(stage);
   };
@@ -146,10 +150,15 @@ export default function App() {
 
   const spec = STAGE_SPECS[telemetry.stage - 1];
   const isNativeApk = typeof window !== 'undefined' && Boolean(window.AtlantisNative);
+  const hasQuestLauncher = isNativeApk && Boolean(window.AtlantisNative?.isQuestBrowserAvailable?.());
 
   const handleCalibrate = () => {
     engineRef.current?.vrRig.calibrateSeated();
     voiceGuide.speakClip('calibrated', 'high');
+  };
+
+  const handleLaunchQuestVR = () => {
+    window.AtlantisNative?.launchQuestVR?.();
   };
 
   return (
@@ -246,14 +255,20 @@ export default function App() {
             </button>
           )}
 
-          {telemetry.xrSupported && (
+          {(telemetry.xrSupported || hasQuestLauncher) && (
             <button
               type="button"
-              onClick={handleToggleVR}
+              onClick={telemetry.xrSupported ? handleToggleVR : handleLaunchQuestVR}
               className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-950 bg-cyan-400 hover:bg-cyan-300 rounded-xl transition-colors whitespace-nowrap cursor-pointer shadow-lg"
             >
               <Headset className="w-4 h-4" />
-              <span>{telemetry.xrActive ? 'خروج VR' : 'Quest 2'}</span>
+              <span>
+                {telemetry.xrActive
+                  ? 'خروج VR'
+                  : telemetry.xrSupported
+                  ? 'ورود به VR واقعی'
+                  : 'باز کردن در VR هدست'}
+              </span>
             </button>
           )}
 
@@ -292,6 +307,8 @@ export default function App() {
         onOpenBriefing={() => engineRef.current?.loadPreviewStage(telemetry.stage, 'briefing')}
         onIntensityChange={(mode) => engineRef.current?.setEnduranceIntensity(mode)}
         isNativeApk={isNativeApk}
+        hasQuestLauncher={hasQuestLauncher}
+        onLaunchQuestVR={handleLaunchQuestVR}
       />
 
       {/* Briefing / Stage Clear / Checkpoint Failure / Victory Modal */}
@@ -304,6 +321,8 @@ export default function App() {
         onResetProgress={handleResetProgress}
         onExitGame={handleExitGame}
         isNativeApk={isNativeApk}
+        hasQuestLauncher={hasQuestLauncher}
+        onLaunchQuestVR={handleLaunchQuestVR}
       />
     </div>
   );

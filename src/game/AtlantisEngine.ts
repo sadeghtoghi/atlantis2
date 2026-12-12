@@ -67,6 +67,7 @@ export class AtlantisEngine {
   private disposed = false;
   private lastUiSync = 0;
   private lastSpokenObjective = '';
+  private vrStatusHoldTimer = 0;
 
   private xrSession: XRSession | null = null;
   public telemetry: GameTelemetry;
@@ -282,6 +283,7 @@ export class AtlantisEngine {
   public startStage(stageId: StageId) {
     soundEngine.init();
     this.watchdog.start();
+    this.vrStatusHoldTimer = 0;
     this.lastSpokenObjective = '';
     voiceGuide.preloadStage(stageId);
     this.loadPreviewStage(stageId, 'playing');
@@ -383,10 +385,15 @@ export class AtlantisEngine {
     };
     saveProgress(saved);
 
+    this.vrStatusHoldTimer = 0;
     this.telemetry.status = stageId === 7 ? 'victory' : 'stage_clear';
     this.telemetry.objectiveText =
       stageId === 7 ? 'آتلانتیس نجات یافت! تمام بازماندگان تخلیه شدند.' : `مرحله ${stageId} با موفقیت کامل شد!`;
-    this.telemetry.subHintText = `پاداش دریافت‌شده: ${reward}`;
+    this.telemetry.subHintText = this.telemetry.xrActive
+      ? stageId === 7
+        ? 'برای شروع مجدد ماشه (Trigger) را بکشید'
+        : `پاداش: ${reward} · برای ادامه ماشه را بکشید یا کمی صبر کنید`
+      : `پاداش دریافت‌شده: ${reward}`;
     const clearClips = {
       1: 's1_clear',
       2: 's2_clear',
@@ -402,9 +409,12 @@ export class AtlantisEngine {
 
   private handleStageFail(reason: string) {
     soundEngine.playError();
+    this.vrStatusHoldTimer = 0;
     this.telemetry.status = 'stage_failed';
     this.telemetry.objectiveText = 'مأموریت متوقف شد';
-    this.telemetry.subHintText = reason;
+    this.telemetry.subHintText = this.telemetry.xrActive
+      ? `${reason} · برای تکرار ماشه (Trigger) را بکشید`
+      : reason;
     const failClips = {
       1: 's1_fail',
       2: 's2_fail',
@@ -443,6 +453,25 @@ export class AtlantisEngine {
       if (this.telemetry.objectiveText !== this.lastSpokenObjective) {
         this.lastSpokenObjective = this.telemetry.objectiveText;
         voiceGuide.speak(this.telemetry.objectiveText);
+      }
+    } else if (this.telemetry.xrActive) {
+      this.vrStatusHoldTimer += dt;
+      const triggered = this.vrRig.consumeAnyTriggerEdge();
+      if (this.telemetry.status === 'menu' || this.telemetry.status === 'briefing') {
+        if (triggered) {
+          this.startStage(this.telemetry.stage);
+        }
+      } else if (this.telemetry.status === 'stage_clear') {
+        if (triggered || this.vrStatusHoldTimer >= 4.5) {
+          const nextStage = this.telemetry.stage < 7 ? ((this.telemetry.stage + 1) as StageId) : 1;
+          this.startStage(nextStage);
+        }
+      } else if (this.telemetry.status === 'stage_failed') {
+        if (triggered || this.vrStatusHoldTimer >= 4.2) {
+          this.startStage(this.telemetry.stage);
+        }
+      } else if (this.telemetry.status === 'victory' && triggered) {
+        this.startStage(1);
       }
     }
 

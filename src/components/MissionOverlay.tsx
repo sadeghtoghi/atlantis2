@@ -12,6 +12,8 @@ interface MissionOverlayProps {
   onResetProgress: () => void;
   onExitGame: () => void;
   isNativeApk?: boolean;
+  hasQuestLauncher?: boolean;
+  onLaunchQuestVR?: () => void;
 }
 
 export const MissionOverlay: React.FC<MissionOverlayProps> = ({
@@ -23,6 +25,8 @@ export const MissionOverlay: React.FC<MissionOverlayProps> = ({
   onResetProgress,
   onExitGame,
   isNativeApk = false,
+  hasQuestLauncher = false,
+  onLaunchQuestVR,
 }) => {
   const [showTable, setShowTable] = useState(telemetry.status === 'briefing');
   const currentSpec = STAGE_SPECS[telemetry.stage - 1];
@@ -224,11 +228,23 @@ export const MissionOverlay: React.FC<MissionOverlayProps> = ({
             {(telemetry.xrSupported || isNativeApk) && (
               <button
                 type="button"
-                onClick={telemetry.xrSupported ? onEnterVR : onCalibrate}
+                onClick={
+                  telemetry.xrSupported
+                    ? onEnterVR
+                    : hasQuestLauncher && onLaunchQuestVR
+                    ? onLaunchQuestVR
+                    : onCalibrate
+                }
                 className="flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-100 bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 rounded-lg transition-colors cursor-pointer"
               >
                 <Headset className="w-4 h-4 text-cyan-400" />
-                <span>{telemetry.xrSupported ? 'ورود به Meta Quest 2' : 'کالیبره دید ۳۶۰°'}</span>
+                <span>
+                  {telemetry.xrSupported
+                    ? 'ورود مستقیم به VR کامل'
+                    : hasQuestLauncher
+                    ? 'باز کردن در VR کامل هدست'
+                    : 'کالیبره دید ۳۶۰°'}
+                </span>
               </button>
             )}
             <button
@@ -237,7 +253,11 @@ export const MissionOverlay: React.FC<MissionOverlayProps> = ({
               className="flex items-center gap-2 px-6 py-2.5 text-sm font-bold text-slate-950 bg-cyan-400 hover:bg-cyan-300 rounded-lg transition-colors cursor-pointer"
             >
               <Play className="w-4 h-4" />
-              <span>شروع تمام‌صفحه مرحله {telemetry.stage}</span>
+              <span>
+                {telemetry.xrSupported
+                  ? `ورود به VR واقعی · شروع مرحله ${telemetry.stage}`
+                  : `شروع تمام‌صفحه مرحله ${telemetry.stage}`}
+              </span>
             </button>
           </div>
         </div>
